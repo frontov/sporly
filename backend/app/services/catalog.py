@@ -3136,9 +3136,20 @@ class CatalogService:
                 item.title.lower(),
             )
 
+        def first_seen_key(item: Event) -> tuple[datetime, str, str]:
+            return (
+                _parse_iso_datetime(item.first_seen_at)
+                or datetime.min.replace(tzinfo=timezone.utc),
+                item.starts_at or "",
+                item.title.lower(),
+            )
+
         featured = [event for event in events if event.is_featured]
         regular = [event for event in events if not event.is_featured]
         featured.sort(key=date_key, reverse=reverse)
         featured.sort(key=lambda event: -(event.featured_priority or 0))
-        regular.sort(key=date_key, reverse=reverse)
+        if sort_by == "first_seen_desc":
+            regular.sort(key=first_seen_key, reverse=True)
+        else:
+            regular.sort(key=date_key, reverse=reverse)
         return [*featured, *regular]

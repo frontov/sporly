@@ -205,7 +205,7 @@ async def check_new_events(bot: Bot, bot_username: str = "") -> int:
                     first_seen_after=earliest_cutoff,
                     page=1,
                     page_size=60,
-                    sort_by="date_asc",
+                    sort_by="first_seen_desc",
                 )
             )
         except Exception as error:

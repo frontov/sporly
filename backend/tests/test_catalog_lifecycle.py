@@ -133,6 +133,18 @@ class CatalogLifecycleTest(unittest.TestCase):
 
         self.assertEqual(filtered, [])
 
+    def test_first_seen_desc_puts_new_catalog_events_first(self) -> None:
+        older = make_event(1, starts_at="2027-01-01T00:00:00")
+        older.first_seen_at = "2026-11-01T09:00:00+00:00"
+        newer = make_event(2, starts_at="2027-05-01T00:00:00")
+        newer.first_seen_at = "2026-12-01T09:00:00+00:00"
+
+        sorted_events = self.service._apply_sort(
+            [older, newer], EventFilters(sort_by="first_seen_desc")
+        )
+
+        self.assertEqual([event.id for event in sorted_events], [newer.id, older.id])
+
     def test_event_id_filter_keeps_only_requested_events(self) -> None:
         first = make_event(1, event_id="event-a")
         second = make_event(2, event_id="event-b")
