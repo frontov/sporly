@@ -145,9 +145,9 @@ class CatalogLifecycleTest(unittest.TestCase):
         self.assertEqual([event.id for event in filtered], ["event-b"])
 
     def test_statusless_events_are_enriched_before_known_ones(self) -> None:
-        with_status = make_event(1)
+        with_status = make_event(1, starts_at="2027-01-01T00:00:00")
         with_status.registration_status = "open"
-        without_status = make_event(2)
+        without_status = make_event(2, starts_at="2027-01-01T00:00:00")
 
         selected, remaining = self.service._split_events_for_enrichment(
             [with_status, without_status], 1
@@ -176,6 +176,17 @@ class CatalogLifecycleTest(unittest.TestCase):
 
         selected, remaining = self.service._split_events_for_enrichment(
             [past, future], 1, source_name="S"
+        )
+
+        self.assertEqual([event.id for event in selected], [future.id])
+        self.assertEqual([event.id for event in remaining], [past.id])
+
+    def test_past_events_are_not_enriched_even_with_spare_capacity(self) -> None:
+        past = make_event(1, starts_at="2026-01-01T00:00:00")
+        future = make_event(2, starts_at="2027-01-01T00:00:00")
+
+        selected, remaining = self.service._split_events_for_enrichment(
+            [past, future], 10, source_name="S"
         )
 
         self.assertEqual([event.id for event in selected], [future.id])

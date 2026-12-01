@@ -1803,14 +1803,21 @@ class RussialoppetParser(CssDirectoryParser):
     async def enrich_events(
         self, events: list[Event], client: httpx.AsyncClient
     ) -> list[Event]:
-        semaphore = asyncio.Semaphore(8)
+        semaphore = asyncio.Semaphore(12)
         tasks = [
             asyncio.create_task(
                 self._enrich_russialoppet_event(event, client, semaphore)
             )
             for event in events
         ]
-        return list(await asyncio.gather(*tasks))
+        enriched = await asyncio.gather(*tasks, return_exceptions=True)
+        result: list[Event] = []
+        for original_event, enriched_event in zip(events, enriched):
+            if isinstance(enriched_event, Exception):
+                result.append(original_event)
+                continue
+            result.append(enriched_event)
+        return result
 
     async def _enrich_russialoppet_event(
         self,

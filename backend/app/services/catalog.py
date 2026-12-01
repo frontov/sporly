@@ -990,8 +990,14 @@ class CatalogService:
         # group. Without rotation a fixed slice of a large source (Orgeo,
         # RaceTime, ...) is enriched on every refresh while the rest never is,
         # so a registration opening could stay invisible for days.
+        now = datetime.now()
         groups: dict[tuple[int, ...], list[int]] = {}
         for index, event in prioritized:
+            if self._event_already_started(event, now):
+                # Past events cannot produce registration alerts, so they
+                # should not consume request budget even when the limit is
+                # high enough to fit the whole source.
+                continue
             groups.setdefault(self._enrichment_priority(event), []).append(
                 index
             )
