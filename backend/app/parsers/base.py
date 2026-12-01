@@ -2900,7 +2900,7 @@ class ArtaSportParser(CssDirectoryParser):
         client: httpx.AsyncClient,
         semaphore: asyncio.Semaphore,
     ) -> Event:
-        if event.distance_summary:
+        if event.distance_summary and event.registration_status:
             return event
         async with semaphore:
             try:
@@ -2911,7 +2911,18 @@ class ArtaSportParser(CssDirectoryParser):
 
         soup = BeautifulSoup(response.text, "html.parser")
         distance_summary = self._extract_distance_summary_from_text(soup.get_text(" ", strip=True))
-        return event.model_copy(update={"distance_summary": distance_summary or event.distance_summary})
+        registration_status, registration_deadline = (
+            self._extract_registration_from_page(soup)
+        )
+        return event.model_copy(
+            update={
+                "distance_summary": distance_summary or event.distance_summary,
+                "registration_status": registration_status
+                or event.registration_status,
+                "registration_deadline": registration_deadline
+                or event.registration_deadline,
+            }
+        )
 
     def _extract_image_from_style(self, node: Any) -> str | None:
         if node is None:
