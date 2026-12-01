@@ -92,11 +92,11 @@
       "enabled": true,
       "parser_type": "arta_sport",
       "selectors": {
-        "item": "div.event_item",
-        "title": ".name",
-        "link": "a[href]:not(.reg_btn)",
-        "date": ".data",
-        "venue": ".adr"
+        "item": "article.event-card",
+        "title": "h3",
+        "link": "h3 a[href]",
+        "date": ".event-date",
+        "venue": ".event-place"
       }
     },
     {
@@ -136,11 +136,11 @@
       "enabled": true,
       "parser_type": "cyclingrace",
       "selectors": {
-        "item": "#race section a[href]",
-        "title": "div.weight-normal p:nth-of-type(1)",
-        "link": "a[href]",
-        "date": "div.weight-normal p:nth-of-type(2)",
-        "city": "div.weight-normal p:nth-of-type(3)"
+        "item": "article.race-card",
+        "title": ".race-card__title a",
+        "link": ".race-card__title a",
+        "date": ".race-card__date",
+        "city": ".race-card__date"
       }
     },
     {
@@ -189,7 +189,8 @@
       "name": "MyRace",
       "base_url": "https://myrace.info",
       "listing_urls": [
-        "https://myrace.info/take/2026"
+        "https://myrace.info/take/2026",
+        "https://myrace.info/take/2027"
       ],
       "enabled": true,
       "parser_type": "myrace",
@@ -424,7 +425,8 @@
       "name": "Bike-Events",
       "base_url": "https://www.bike-events.ru",
       "listing_urls": [
-        "https://www.bike-events.ru/index.php?season=S2026"
+        "https://www.bike-events.ru/index.php?season=S2026",
+        "https://www.bike-events.ru/index.php?season=W2627"
       ],
       "enabled": true,
       "parser_type": "bike_events",

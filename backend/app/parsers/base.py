@@ -2807,12 +2807,18 @@ class ArtaSportParser(CssDirectoryParser):
         events: list[Event] = []
 
         # The homepage only ever shows the next few events via
-        # "ul.bl_mer > li.item" / ".caption"; the full listing at
-        # /predstoyaschie-meropriyatiya/ uses "div.event_item" / ".name" instead.
-        containers = soup.select("div.event_item") or soup.select("ul.bl_mer > li.item")
+        # "ul.bl_mer > li.item" / ".caption"; the full listing used
+        # "div.event_item" / ".name" and now uses "article.event-card".
+        containers = (
+            soup.select("article.event-card")
+            or soup.select("div.event_item")
+            or soup.select("ul.bl_mer > li.item")
+        )
 
         for index, item in enumerate(containers):
-            detail_link = item.select_one("a[href]:not(.reg_btn)")
+            detail_link = item.select_one(
+                "h3 a[href]"
+            ) or item.select_one("a[href]:not(.reg_btn)")
             if detail_link is None:
                 continue
 
@@ -2820,10 +2826,25 @@ class ArtaSportParser(CssDirectoryParser):
             if not isinstance(href, str):
                 continue
 
-            title = self._extract_text(item, ".name") or self._extract_text(item, ".caption")
-            date_text = self._extract_text(item, ".data")
-            venue = self._extract_text(item, ".adr")
-            image_url = self._extract_image_from_style(item.select_one(".pic"))
+            title = (
+                self._extract_text(item, "h3")
+                or self._extract_text(item, ".name")
+                or self._extract_text(item, ".caption")
+            )
+            date_text = self._strip_field_label(
+                self._extract_text(item, ".event-date")
+                or self._extract_text(item, ".data")
+            )
+            venue = self._strip_field_label(
+                self._extract_text(item, ".event-place")
+                or self._extract_text(item, ".adr")
+            )
+            image_url = (
+                self._extract_optional_attr(item, ".event-image", "src")
+                or self._extract_image_from_style(item.select_one(".pic"))
+            )
+            if date_text:
+                date_text = re.sub(r"\s*г\.?\s*$", "", date_text).strip()
             if not title:
                 continue
 
@@ -2853,6 +2874,15 @@ class ArtaSportParser(CssDirectoryParser):
             )
 
         return events
+
+    @staticmethod
+    def _strip_field_label(value: str | None) -> str | None:
+        if not value:
+            return None
+        cleaned = re.sub(
+            r"^\s*(?:Дата|Место)\s*:\s*", "", value, flags=re.IGNORECASE
+        ).strip()
+        return cleaned or None
 
     async def enrich_events(
         self, events: list[Event], client: httpx.AsyncClient
@@ -3832,6 +3862,10 @@ class SwimcupParser(CssDirectoryParser):
 class CyclingRaceParser(CssDirectoryParser):
     def parse(self, html: str, page_url: str) -> list[Event]:
         soup = BeautifulSoup(html, "html.parser")
+        cards = soup.select("article.race-card")
+        if cards:
+            return self._parse_race_cards(cards, page_url)
+
         events: list[Event] = []
         seen_links: set[str] = set()
 
@@ -3857,6 +3891,66 @@ class CyclingRaceParser(CssDirectoryParser):
                 Event(
                     id=f"cyclingrace-{index}-{stable_hash}",
                     title=title.strip(),
+                    description=None,
+                    distance_summary=self._extract_distance_summary_from_text(
+                        " ".join(part for part in (title, location_text) if part)
+                    ),
+                    city=city,
+                    region="Москва" if city and "москва" in city.lower() else None,
+                    federal_district=None,
+                    venue=venue,
+                    category="Велоспорт",
+                    date_text=date_text,
+                    starts_at=self._normalize_datetime(date_text),
+                    source_name=self.config.name,
+                    source_url=full_link,
+                    image_url=full_image,
+                )
+            )
+
+        return events
+
+    def _parse_race_cards(
+        self, cards: list[Any], page_url: str
+    ) -> list[Event]:
+        events: list[Event] = []
+        seen_links: set[str] = set()
+
+        for index, card in enumerate(cards):
+            link_node = card.select_one("h3.race-card__title a[href]") or card.select_one(
+                "a[href]"
+            )
+            if link_node is None:
+                continue
+            href = link_node.get("href")
+            title = " ".join(link_node.get_text(" ", strip=True).split())
+            date_node = card.select_one("time[datetime]")
+            date_text = (
+                date_node.get("datetime")
+                if date_node is not None
+                and isinstance(date_node.get("datetime"), str)
+                else self._extract_optional_text(card, ".race-card__date")
+            )
+            location_text = self._extract_optional_text(card, ".race-card__date")
+            if location_text and "·" in location_text:
+                location_text = location_text.split("·", 1)[1].strip()
+            image_url = self._extract_optional_attr(card, "img[src]", "src")
+            if not title or not date_text or not isinstance(href, str):
+                continue
+
+            full_link = urljoin(page_url, href)
+            if full_link in seen_links:
+                continue
+            seen_links.add(full_link)
+
+            city, venue = self._extract_cyclingrace_location(location_text)
+            full_image = urljoin(page_url, image_url) if image_url else None
+            stable_hash = hashlib.sha1(full_link.encode("utf-8")).hexdigest()[:12]
+
+            events.append(
+                Event(
+                    id=f"cyclingrace-{index}-{stable_hash}",
+                    title=title,
                     description=None,
                     distance_summary=self._extract_distance_summary_from_text(
                         " ".join(part for part in (title, location_text) if part)
@@ -5458,7 +5552,7 @@ class CityTrailParser(CssDirectoryParser):
 
     def _extract_citytrail_myrace_links(self, html: str) -> dict[int, str]:
         matches = re.findall(
-            r'"js_city_(\d+)_click_reg"\s*:\s*"([^"]+myrace\.info/events/\d+)"',
+            r'"?js_city_(\d+)_click_reg"?\s*:\s*"([^"]+myrace\.info/events/\d+)"',
             html,
         )
         result: dict[int, str] = {}
