@@ -128,14 +128,18 @@ class RegistrationStatusTest(unittest.TestCase):
         )
 
     def test_normalize_event_extracts_opens_at_from_description(self) -> None:
+        opens_year = datetime.now().year + 2
         event = make_event(
-            description="Регистрация откроется 1 декабря 2026",
+            description=f"Регистрация откроется 1 декабря {opens_year}",
         )
 
         normalized = self.service._normalize_event(event)
 
         self.assertEqual(normalized.registration_status, "upcoming")
-        self.assertEqual(normalized.registration_opens_at, "2026-12-01T00:00:00")
+        self.assertEqual(
+            normalized.registration_opens_at,
+            f"{opens_year}-12-01T00:00:00",
+        )
 
 
 class RussiaRunningRegistrationStateTest(unittest.TestCase):

@@ -29,9 +29,10 @@
       "enabled": true,
       "parser_type": "russialoppet",
       "selectors": {
-        "item": "li",
-        "title": "a",
-        "link": "a"
+        "item": "article.event-row",
+        "title": "a.event-name",
+        "link": "a.event-name",
+        "date": "time.event-date"
       }
     },
     {

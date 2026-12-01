@@ -202,7 +202,8 @@ class CssDirectoryParser:
         deadline_match = re.search(
             r"(?:регистрац[а-яе]*[^.!?]{0,40}?\sдо|entry is open till"
             r"|прием заявок до|приём заявок до|заявки принимаются до)"
-            r"\s+(\d{1,2}[./]\d{1,2}[./]\d{2,4}"
+            r"\s+(?:\d{1,2}:\d{2}(?:\s*(?:MSK|МСК))?\s+)?"
+            r"(\d{1,2}[./]\d{1,2}[./]\d{2,4}"
             r"|\d{1,2}\s+(?:января|февраля|марта|апреля|мая|июня|июля"
             r"|августа|сентября|октября|ноября|декабря)(?:\s+\d{4})?)",
             text,
@@ -1649,8 +1650,90 @@ class RuncParser(CssDirectoryParser):
 
 
 class RussialoppetParser(CssDirectoryParser):
+    CALENDAR_ROW_SELECTOR = "article.event-row"
+
     def parse(self, html: str, page_url: str) -> list[Event]:
         soup = BeautifulSoup(html, "html.parser")
+        calendar_rows = soup.select(self.CALENDAR_ROW_SELECTOR)
+        if calendar_rows:
+            return self._parse_calendar_rows(calendar_rows, page_url)
+        return self._parse_legacy_rows(soup, page_url)
+
+    def _parse_calendar_rows(
+        self, rows: list[Any], page_url: str
+    ) -> list[Event]:
+        """Parse the 2026+ calendar layout."""
+
+        events: list[Event] = []
+        seen_links: set[str] = set()
+        index = 0
+
+        for row in rows:
+            link_element = row.select_one("a.event-name[href]")
+            if link_element is None:
+                continue
+
+            href = link_element.get("href")
+            title = link_element.get_text(" ", strip=True)
+            if not isinstance(href, str) or not href.strip() or not title:
+                continue
+
+            full_link = urljoin(page_url, href)
+            if full_link in seen_links:
+                continue
+            seen_links.add(full_link)
+
+            date_node = row.select_one("time.event-date")
+            date_text = None
+            starts_at = None
+            if date_node is not None:
+                date_text = (
+                    self._node_attr(date_node, "title")
+                    or self._node_attr(date_node, "datetime")
+                )
+                starts_at = self._normalize_datetime(
+                    self._node_attr(date_node, "datetime") or date_text
+                )
+            if not date_text:
+                date_text = self._extract_optional_text(row, ".event-date")
+                starts_at = self._normalize_datetime(date_text)
+
+            region = self._extract_optional_text(row, ".location-region")
+            city_text = self._extract_optional_text(row, ".location-city")
+            city, venue = self._split_city_and_venue(city_text)
+            distances = self._extract_optional_text(row, ".event-distances")
+            description = self._extract_optional_text(row, ".preview_text")
+            stable_hash = hashlib.sha1(full_link.encode("utf-8")).hexdigest()[:12]
+
+            events.append(
+                Event(
+                    id=f"russialoppet-{index}-{stable_hash}",
+                    title=title,
+                    description=description or "Лыжный марафон Russialoppet",
+                    distance_summary=(
+                        self._extract_distance_summary_from_text(distances)
+                        if distances
+                        else None
+                    ),
+                    city=city,
+                    region=region,
+                    federal_district=None,
+                    venue=venue,
+                    category="Лыжи",
+                    date_text=date_text,
+                    starts_at=starts_at,
+                    source_name=self.config.name,
+                    source_url=full_link,
+                    image_url=None,
+                )
+            )
+            index += 1
+
+        return events
+
+    def _parse_legacy_rows(
+        self, soup: BeautifulSoup, page_url: str
+    ) -> list[Event]:
         events: list[Event] = []
         seen_links: set[str] = set()
         index = 0
@@ -1700,6 +1783,22 @@ class RussialoppetParser(CssDirectoryParser):
             index += 1
 
         return events
+
+    @staticmethod
+    def _node_attr(node: Any, name: str) -> str | None:
+        value = node.get(name)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+        return None
+
+    @staticmethod
+    def _split_city_and_venue(value: str | None) -> tuple[str | None, str | None]:
+        if not value:
+            return None, None
+        parts = [part.strip() for part in value.split(",") if part.strip()]
+        if not parts:
+            return None, None
+        return parts[0], ", ".join(parts[1:]) or None
 
     async def enrich_events(
         self, events: list[Event], client: httpx.AsyncClient
