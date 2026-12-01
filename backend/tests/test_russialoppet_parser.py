@@ -84,6 +84,19 @@ DETAIL_WITH_TIME_HTML = """
 </body></html>
 """
 
+DETAIL_WITH_DOTTED_TIME_HTML = """
+<html><body>
+  <p>Регистрация открыта. Пройти регистрацию на мероприятие до 23.59
+     29.03.2027 на платформе Russialoppet.ru.</p>
+</body></html>
+"""
+
+DETAIL_WITH_WORD_TIME_HTML = """
+<html><body>
+  <p>Регистрация участников будет открыта до 23 часов 59 минут 29.03.2027 года.</p>
+</body></html>
+"""
+
 
 def make_parser() -> RussialoppetParser:
     return RussialoppetParser(
@@ -164,6 +177,22 @@ class RussialoppetRegistrationTest(unittest.TestCase):
 
         self.assertEqual(status, "open")
         self.assertEqual(deadline, "до 12.02.2027")
+
+    def test_reads_deadline_with_dotted_time(self) -> None:
+        status, deadline = make_parser()._extract_registration_from_page(
+            BeautifulSoup(DETAIL_WITH_DOTTED_TIME_HTML, "html.parser")
+        )
+
+        self.assertEqual(status, "open")
+        self.assertEqual(deadline, "до 29.03.2027")
+
+    def test_reads_deadline_with_time_in_words(self) -> None:
+        status, deadline = make_parser()._extract_registration_from_page(
+            BeautifulSoup(DETAIL_WITH_WORD_TIME_HTML, "html.parser")
+        )
+
+        self.assertEqual(status, "open")
+        self.assertEqual(deadline, "до 29.03.2027")
 
 
 if __name__ == "__main__":
